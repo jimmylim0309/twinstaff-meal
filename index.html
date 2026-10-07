@@ -271,6 +271,33 @@ table tr:nth-child(even) {
     width: 90%;
     max-width: 500px;
 }
+
+/* Toast Notification */
+#toast {
+    visibility: hidden;
+    min-width: 280px;
+    background-color: #333;
+    color: #fff;
+    text-align: center;
+    border-radius: 25px;
+    padding: 14px 20px;
+    position: fixed;
+    z-index: 2000;
+    left: 50%;
+    bottom: 30px;
+    transform: translateX(-50%);
+    font-size: 15px;
+    font-weight: bold;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    opacity: 0;
+    transition: opacity 0.3s, bottom 0.3s;
+}
+
+#toast.show {
+    visibility: visible;
+    opacity: 1;
+    bottom: 50px;
+}
 </style>
 </head>
 <body>
@@ -380,24 +407,33 @@ table tr:nth-child(even) {
         <input type="hidden" id="editId">
         
         <div class="form-group" style="margin-bottom:10px;">
-            <label>식사 날짜</label>
+            <label>식사 날짜 *</label>
             <input type="date" id="editMealDate">
         </div>
         <div class="form-group" style="margin-bottom:10px;">
-            <label>소속매장</label>
+            <label>소속매장 *</label>
             <select id="editHomeStore"></select>
         </div>
         <div class="form-group" style="margin-bottom:10px;">
-            <label>직원명</label>
+            <label>직원명 *</label>
             <input type="text" id="editEmployeeName">
+        </div>
+        <!-- 식사매장 수정 선택 기능 추가 -->
+        <div class="form-group" style="margin-bottom:10px;">
+            <label>식사매장 *</label>
+            <select id="editMealStore"></select>
         </div>
         <div class="form-group" style="margin-bottom:10px;">
             <label>메뉴명</label>
             <input type="text" id="editMenuName">
         </div>
-        <div class="form-group" style="margin-bottom:15px;">
-            <label>금액</label>
+        <div class="form-group" style="margin-bottom:10px;">
+            <label>금액 *</label>
             <input type="number" id="editAmount">
+        </div>
+        <div class="form-group" style="margin-bottom:15px;">
+            <label>관리자 비밀번호 *</label>
+            <input type="password" id="editPassword" placeholder="비밀번호 입력 (기본: 1234)">
         </div>
 
         <div style="display:flex; justify-content:flex-end; gap:8px;">
@@ -406,6 +442,28 @@ table tr:nth-child(even) {
         </div>
     </div>
 </div>
+
+<!-- 삭제 확인 모달 -->
+<div class="modal-overlay" id="deleteModal">
+    <div class="modal-content">
+        <h3 style="color:var(--mcd-red); margin-top:0;">삭제 확인</h3>
+        <p style="font-size:14px; color:var(--mcd-dark-gray); margin-bottom:15px;">해당 식대 기록을 삭제하시겠습니까? 관리자 비밀번호를 입력해 주세요.</p>
+        <input type="hidden" id="deleteId">
+        
+        <div class="form-group" style="margin-bottom:15px;">
+            <label>관리자 비밀번호</label>
+            <input type="password" id="deletePassword" placeholder="비밀번호 입력 (기본: 1234)">
+        </div>
+
+        <div style="display:flex; justify-content:flex-end; gap:8px;">
+            <button class="btn-search" onclick="closeDeleteModal()">취소</button>
+            <button class="btn-delete" onclick="submitDelete()">삭제하기</button>
+        </div>
+    </div>
+</div>
+
+<!-- 토스트 알림 메시지 -->
+<div id="toast"></div>
 
 <script>
 // Supabase 접속 정보
@@ -448,10 +506,21 @@ function initialize(){
 
     mealStores.forEach(store => {
         mealStore.innerHTML += `<option value="${store}">${store}</option>`;
+        editMealStore.innerHTML += `<option value="${store}">${store}</option>`;
     });
 
     changeMainMenuType();
     searchData();
+}
+
+function showToast(msg, isError = false) {
+    const toast = document.getElementById("toast");
+    toast.innerText = msg;
+    toast.style.backgroundColor = isError ? "var(--mcd-red)" : "#27251F";
+    toast.classList.add("show");
+    setTimeout(() => {
+        toast.classList.remove("show");
+    }, 3000);
 }
 
 function createMainMenuField(){
@@ -498,7 +567,7 @@ async function saveMeal(){
     });
 
     if(!date || !store || !employee || !meal || !amountValue){
-        alert("필수 정보(날짜, 소속매장, 직원명, 식사매장, 금액)를 입력해주세요.");
+        showToast("필수 정보(날짜, 소속매장, 직원명, 식사매장, 금액)를 입력해주세요.", true);
         return;
     }
 
@@ -514,11 +583,11 @@ async function saveMeal(){
         }]);
 
     if(error){
-        alert("저장 중 오류가 발생했습니다: " + error.message);
+        showToast("저장 중 오류가 발생했습니다: " + error.message, true);
         return;
     }
 
-    alert("식대 정보가 성공적으로 등록되었습니다.");
+    showToast("식대 정보가 성공적으로 등록되었습니다.");
 
     mealDate.value = "";
     employeeName.value = "";
@@ -561,7 +630,7 @@ async function searchData(){
             <td>${Number(item.amount).toLocaleString()}원</td>
             <td>
                 <button class="btn-edit" onclick="openEditModal(${item.id})">수정</button>
-                <button class="btn-delete" onclick="deleteRecord(${item.id})">삭제</button>
+                <button class="btn-delete" onclick="openDeleteModal(${item.id})">삭제</button>
             </td>
         </tr>
         `;
@@ -571,12 +640,6 @@ async function searchData(){
 }
 
 function openEditModal(id) {
-    const password = prompt("수정하려면 관리자 비밀번호를 입력하세요.");
-    if (password !== ADMIN_PW) {
-        alert("비밀번호가 일치하지 않습니다.");
-        return;
-    }
-
     const item = currentResult.find(x => x.id === id);
     if (!item) return;
 
@@ -584,8 +647,10 @@ function openEditModal(id) {
     document.getElementById("editMealDate").value = item.meal_date;
     document.getElementById("editHomeStore").value = item.home_store;
     document.getElementById("editEmployeeName").value = item.employee_name;
+    document.getElementById("editMealStore").value = item.meal_store; // 식사매장 세팅
     document.getElementById("editMenuName").value = item.menu_name || '';
     document.getElementById("editAmount").value = item.amount;
+    document.getElementById("editPassword").value = '';
 
     document.getElementById("editModal").style.display = "flex";
 }
@@ -596,37 +661,67 @@ function closeEditModal() {
 
 // Supabase DB 수정
 async function submitEdit() {
+    const password = document.getElementById("editPassword").value;
+    if (password !== ADMIN_PW) {
+        showToast("비밀번호가 일치하지 않습니다.", true);
+        return;
+    }
+
     const id = Number(document.getElementById("editId").value);
+    const mealDateVal = document.getElementById("editMealDate").value;
+    const homeStoreVal = document.getElementById("editHomeStore").value;
+    const empNameVal = document.getElementById("editEmployeeName").value.trim();
+    const mealStoreVal = document.getElementById("editMealStore").value; // 변경된 식사매장 값
+    const menuNameVal = document.getElementById("editMenuName").value.trim();
+    const amountVal = document.getElementById("editAmount").value;
+
+    if (!mealDateVal || !homeStoreVal || !empNameVal || !mealStoreVal || !amountVal) {
+        showToast("필수 수정 정보를 모두 입력해주세요.", true);
+        return;
+    }
     
     const { error } = await _supabase
         .from('meals')
         .update({
-            meal_date: document.getElementById("editMealDate").value,
-            home_store: document.getElementById("editHomeStore").value,
-            employee_name: document.getElementById("editEmployeeName").value.trim(),
-            menu_name: document.getElementById("editMenuName").value.trim(),
-            amount: Number(document.getElementById("editAmount").value)
+            meal_date: mealDateVal,
+            home_store: homeStoreVal,
+            employee_name: empNameVal,
+            meal_store: mealStoreVal, // 업데이트 대상에 식사매장 포함
+            menu_name: menuNameVal,
+            amount: Number(amountVal)
         })
         .eq('id', id);
 
     if(error){
-        alert("수정 실패: " + error.message);
+        showToast("수정 실패: " + error.message, true);
         return;
     }
 
-    alert("수정이 완료되었습니다.");
+    showToast("식대 정보가 성공적으로 수정되었습니다.");
     closeEditModal();
     searchData();
 }
 
+function openDeleteModal(id) {
+    document.getElementById("deleteId").value = id;
+    document.getElementById("deletePassword").value = '';
+    document.getElementById("deleteModal").style.display = "flex";
+}
+
+function closeDeleteModal() {
+    document.getElementById("deleteModal").style.display = "none";
+}
+
 // Supabase DB 삭제
-async function deleteRecord(id){
-    const password = prompt("삭제 비밀번호를 입력하세요.");
+async function submitDelete(){
+    const password = document.getElementById("deletePassword").value;
 
     if(password !== ADMIN_PW){
-        alert("비밀번호가 일치하지 않습니다.");
+        showToast("비밀번호가 일치하지 않습니다.", true);
         return;
     }
+
+    const id = Number(document.getElementById("deleteId").value);
 
     const { error } = await _supabase
         .from('meals')
@@ -634,11 +729,12 @@ async function deleteRecord(id){
         .eq('id', id);
 
     if(error){
-        alert("삭제 실패: " + error.message);
+        showToast("삭제 실패: " + error.message, true);
         return;
     }
 
-    alert("삭제 완료");
+    showToast("삭제가 완료되었습니다.");
+    closeDeleteModal();
     searchData();
 }
 
@@ -668,7 +764,7 @@ function createSummary(data){
 // 다중 시트 엑셀 다운로드 함수
 function downloadExcel(){
     if(currentResult.length === 0){
-        alert("조회된 데이터가 없습니다.");
+        showToast("조회된 데이터가 없습니다.", true);
         return;
     }
 
