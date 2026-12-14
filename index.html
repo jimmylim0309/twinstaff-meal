@@ -418,7 +418,7 @@ table tr:nth-child(even) {
             <label>직원명 *</label>
             <input type="text" id="editEmployeeName">
         </div>
-        <!-- 식사매장 수정 선택 기능 추가 -->
+        <!-- 식사매장 수정 선택 기능 -->
         <div class="form-group" style="margin-bottom:10px;">
             <label>식사매장 *</label>
             <select id="editMealStore"></select>
@@ -487,14 +487,6 @@ const mealStores = [
     "기타외부 및 편의점"
 ];
 
-const menuMap = {
-    "여의반상":["김치찌개","찜닭","돼지국밥","제육볶음"],
-    "도쿄다이몬":["등심카츠","안심카츠","일식커리"],
-    "곡분":["열무국수","마라탕","배빔국수","돈코츠라멘"],
-    "럭키분식":["건강포케","김밥깐풍기","김밥떡볶이","나시고랭"],
-    "터프버거":["베이컨버거","치즈버거","치킨버거","새우버거"]
-};
-
 let currentResult = [];
 
 function initialize(){
@@ -523,16 +515,8 @@ function showToast(msg, isError = false) {
     }, 3000);
 }
 
+// 모든 매장에 대해 드롭다운 없이 자유 텍스트 입력 필드를 생성
 function createMainMenuField(){
-    const store = mealStore.value;
-    if(menuMap[store]){
-        let html = `<select class="menu-input main-menu">`;
-        menuMap[store].forEach(menu => {
-            html += `<option value="${menu}">${menu}</option>`;
-        });
-        html += `</select>`;
-        return html;
-    }
     return `<input type="text" class="menu-input main-menu" placeholder="메뉴 입력 (선택)">`;
 }
 
@@ -647,7 +631,7 @@ function openEditModal(id) {
     document.getElementById("editMealDate").value = item.meal_date;
     document.getElementById("editHomeStore").value = item.home_store;
     document.getElementById("editEmployeeName").value = item.employee_name;
-    document.getElementById("editMealStore").value = item.meal_store; // 식사매장 세팅
+    document.getElementById("editMealStore").value = item.meal_store;
     document.getElementById("editMenuName").value = item.menu_name || '';
     document.getElementById("editAmount").value = item.amount;
     document.getElementById("editPassword").value = '';
@@ -671,7 +655,7 @@ async function submitEdit() {
     const mealDateVal = document.getElementById("editMealDate").value;
     const homeStoreVal = document.getElementById("editHomeStore").value;
     const empNameVal = document.getElementById("editEmployeeName").value.trim();
-    const mealStoreVal = document.getElementById("editMealStore").value; // 변경된 식사매장 값
+    const mealStoreVal = document.getElementById("editMealStore").value;
     const menuNameVal = document.getElementById("editMenuName").value.trim();
     const amountVal = document.getElementById("editAmount").value;
 
@@ -686,7 +670,7 @@ async function submitEdit() {
             meal_date: mealDateVal,
             home_store: homeStoreVal,
             employee_name: empNameVal,
-            meal_store: mealStoreVal, // 업데이트 대상에 식사매장 포함
+            meal_store: mealStoreVal,
             menu_name: menuNameVal,
             amount: Number(amountVal)
         })
