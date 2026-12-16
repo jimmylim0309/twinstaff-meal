@@ -1,3 +1,4 @@
+```html
 <!DOCTYPE html>
 <html lang="ko">
 <head>
@@ -153,6 +154,18 @@ button:active {
 }
 .btn-accent:hover {
     background-color: #e5a800;
+}
+
+.btn-remove-menu {
+    background-color: #E0E0E0;
+    color: var(--mcd-text);
+    padding: 0 14px;
+    border-radius: 8px;
+    font-size: 16px;
+    flex-shrink: 0;
+}
+.btn-remove-menu:hover {
+    background-color: #CCCCCC;
 }
 
 .btn-search {
@@ -326,7 +339,7 @@ table tr:nth-child(even) {
         </div>
         <div class="form-group">
             <label>식사매장 *</label>
-            <select id="mealStore" onchange="changeMainMenuType()"></select>
+            <select id="mealStore" onchange="handleMealStoreChange()"></select>
         </div>
         <div class="form-group">
             <label>금액 *</label>
@@ -339,6 +352,7 @@ table tr:nth-child(even) {
         <button type="button" class="btn-accent" onclick="addMenu()" title="메뉴 추가">+</button>
     </div>
 
+    <!-- 모든 식사매장에서 동일하게 직접 입력하는 메뉴 영역 -->
     <div id="menuContainer"></div>
 
     <br>
@@ -418,14 +432,13 @@ table tr:nth-child(even) {
             <label>직원명 *</label>
             <input type="text" id="editEmployeeName">
         </div>
-        <!-- 식사매장 수정 선택 기능 -->
         <div class="form-group" style="margin-bottom:10px;">
             <label>식사매장 *</label>
             <select id="editMealStore"></select>
         </div>
         <div class="form-group" style="margin-bottom:10px;">
             <label>메뉴명</label>
-            <input type="text" id="editMenuName">
+            <input type="text" id="editMenuName" placeholder="메뉴명 직접 입력">
         </div>
         <div class="form-group" style="margin-bottom:10px;">
             <label>금액 *</label>
@@ -473,12 +486,14 @@ const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
 
 const ADMIN_PW = "1234";
 
+// 소속매장 목록
 const stores = [
     "이스트키친","소희원","루이","드래프트","온미",
     "쿠차라","스시다이몬","뮤제오","아우어",
     "던킨","스위트랩","카페바이랩","외식운영팀"
 ];
 
+// 식사매장 목록 (여의반상, 도쿄다이몬, 곡분, 럭키분식, 터프버거 포함 전체 매장 동일하게 직접 메뉴 입력 방식 적용)
 const mealStores = [
     "여의반상","도쿄다이몬","곡분","럭키분식","터프버거",
     "셀프라면","데일리팟","온미","쿠차라",
@@ -489,22 +504,34 @@ const mealStores = [
 
 let currentResult = [];
 
+/**
+ * 초기 셀렉트 박스 옵션 및 메뉴 입력 필드, 조회 데이터 초기화
+ */
 function initialize(){
+    const homeStoreEl = document.getElementById("homeStore");
+    const searchStoreEl = document.getElementById("searchStore");
+    const editHomeStoreEl = document.getElementById("editHomeStore");
+    const mealStoreEl = document.getElementById("mealStore");
+    const editMealStoreEl = document.getElementById("editMealStore");
+
     stores.forEach(store => {
-        homeStore.innerHTML += `<option value="${store}">${store}</option>`;
-        searchStore.innerHTML += `<option value="${store}">${store}</option>`;
-        editHomeStore.innerHTML += `<option value="${store}">${store}</option>`;
+        homeStoreEl.innerHTML += `<option value="${store}">${store}</option>`;
+        searchStoreEl.innerHTML += `<option value="${store}">${store}</option>`;
+        editHomeStoreEl.innerHTML += `<option value="${store}">${store}</option>`;
     });
 
     mealStores.forEach(store => {
-        mealStore.innerHTML += `<option value="${store}">${store}</option>`;
-        editMealStore.innerHTML += `<option value="${store}">${store}</option>`;
+        mealStoreEl.innerHTML += `<option value="${store}">${store}</option>`;
+        editMealStoreEl.innerHTML += `<option value="${store}">${store}</option>`;
     });
 
-    changeMainMenuType();
+    resetMenuInputs();
     searchData();
 }
 
+/**
+ * 사용자 알림 토스트 메시지 출력
+ */
 function showToast(msg, isError = false) {
     const toast = document.getElementById("toast");
     toast.innerText = msg;
@@ -515,33 +542,64 @@ function showToast(msg, isError = false) {
     }, 3000);
 }
 
-// 모든 매장에 대해 드롭다운 없이 자유 텍스트 입력 필드를 생성
+/**
+ * 기본 메뉴 직접 입력 필드 HTML 반환
+ * 여의반상, 도쿄다이몬, 곡분, 럭키분식, 터프버거를 포함한 모든 매장이 동일한 텍스트 입력 필드를 사용합니다.
+ */
 function createMainMenuField(){
-    return `<input type="text" class="menu-input main-menu" placeholder="메뉴 입력 (선택)">`;
+    return `<input type="text" class="menu-input main-menu" placeholder="메뉴 직접 입력 (선택)">`;
 }
 
-function changeMainMenuType(){
+/**
+ * 메뉴 입력 영역을 기본 1개 입력칸으로 초기화
+ */
+function resetMenuInputs(){
     const container = document.getElementById("menuContainer");
     container.innerHTML = `<div class="menu-row">${createMainMenuField()}</div>`;
 }
 
+/**
+ * 식사매장 변경 시 호출
+ * 모든 매장이 동일한 직접 입력 방식이므로 기존 입력값을 유지하며, 비어 있을 때만 기본 입력칸을 보장합니다.
+ */
+function handleMealStoreChange(){
+    const container = document.getElementById("menuContainer");
+    if (!container.querySelector(".menu-input")) {
+        resetMenuInputs();
+    }
+}
+
+/**
+ * 추가 메뉴 입력 줄 생성 (+ 버튼 클릭 시)
+ */
 function addMenu(){
     const div = document.createElement("div");
     div.className = "menu-row";
-    div.innerHTML = `<input type="text" class="menu-input" placeholder="추가 메뉴 입력 (선택)">`;
+    div.innerHTML = `
+        <input type="text" class="menu-input" placeholder="추가 메뉴 직접 입력 (선택)">
+        <button type="button" class="btn-remove-menu" onclick="this.parentElement.remove()" title="삭제">×</button>
+    `;
     document.getElementById("menuContainer").appendChild(div);
 }
 
-// Supabase DB 저장
+/**
+ * Supabase DB에 식사 내역 저장
+ */
 async function saveMeal(){
-    const date = mealDate.value;
-    const store = homeStore.value;
-    const employee = employeeName.value.trim();
-    const meal = mealStore.value;
-    const amountValue = amount.value;
+    const mealDateEl = document.getElementById("mealDate");
+    const homeStoreEl = document.getElementById("homeStore");
+    const employeeNameEl = document.getElementById("employeeName");
+    const mealStoreEl = document.getElementById("mealStore");
+    const amountEl = document.getElementById("amount");
+
+    const date = mealDateEl.value;
+    const store = homeStoreEl.value;
+    const employee = employeeNameEl.value.trim();
+    const meal = mealStoreEl.value;
+    const amountValue = amountEl.value;
 
     const menuInputs = document.querySelectorAll(".menu-input");
-    let menus = [];
+    const menus = [];
 
     menuInputs.forEach(item => {
         const val = item.value.trim();
@@ -555,74 +613,89 @@ async function saveMeal(){
         return;
     }
 
-    const { error } = await _supabase
-        .from('meals')
-        .insert([{
-            meal_date: date,
-            home_store: store,
-            employee_name: employee,
-            meal_store: meal,
-            menu_name: menus.join(", "),
-            amount: Number(amountValue)
-        }]);
+    try {
+        const { error } = await _supabase
+            .from('meals')
+            .insert([{
+                meal_date: date,
+                home_store: store,
+                employee_name: employee,
+                meal_store: meal,
+                menu_name: menus.join(", "),
+                amount: Number(amountValue)
+            }]);
 
-    if(error){
-        showToast("저장 중 오류가 발생했습니다: " + error.message, true);
-        return;
+        if(error){
+            showToast("저장 중 오류가 발생했습니다: " + error.message, true);
+            return;
+        }
+
+        showToast("식대 정보가 성공적으로 등록되었습니다.");
+
+        mealDateEl.value = "";
+        employeeNameEl.value = "";
+        amountEl.value = "";
+        resetMenuInputs();
+        searchData();
+    } catch (err) {
+        showToast("네트워크 오류가 발생했습니다: " + err.message, true);
     }
-
-    showToast("식대 정보가 성공적으로 등록되었습니다.");
-
-    mealDate.value = "";
-    employeeName.value = "";
-    amount.value = "";
-    changeMainMenuType();
-    searchData();
 }
 
-// Supabase DB 조회
+/**
+ * Supabase DB에서 조건별 식대 내역 조회
+ */
 async function searchData(){
-    const start = searchStart.value;
-    const end = searchEnd.value;
-    const store = searchStore.value;
+    const start = document.getElementById("searchStart").value;
+    const end = document.getElementById("searchEnd").value;
+    const store = document.getElementById("searchStore").value;
 
-    let query = _supabase.from('meals').select('*').order('meal_date', { ascending: false });
+    try {
+        let query = _supabase.from('meals').select('*').order('meal_date', { ascending: false });
 
-    if(start) query = query.gte('meal_date', start);
-    if(end) query = query.lte('meal_date', end);
-    if(store) query = query.eq('home_store', store);
+        if(start) query = query.gte('meal_date', start);
+        if(end) query = query.lte('meal_date', end);
+        if(store) query = query.eq('home_store', store);
 
-    const { data, error } = await query;
+        const { data, error } = await query;
 
-    if(error){
-        console.error("조회 실패:", error);
-        return;
+        if(error){
+            console.error("조회 실패:", error);
+            showToast("데이터 조회 중 오류가 발생했습니다.", true);
+            return;
+        }
+
+        currentResult = data || [];
+        const tbody = document.getElementById("resultBody");
+        tbody.innerHTML = "";
+
+        currentResult.forEach(item => {
+            tbody.innerHTML += `
+            <tr>
+                <td>${item.meal_date}</td>
+                <td>${item.home_store}</td>
+                <td>${item.employee_name}</td>
+                <td>${item.meal_store}</td>
+                <td>${item.menu_name || '-'}</td>
+                <td>${Number(item.amount).toLocaleString()}원</td>
+                <td>
+                    <button class="btn-edit" onclick="openEditModal(${item.id})">수정</button>
+                    <button class="btn-delete" onclick="openDeleteModal(${item.id})">삭제</button>
+                </td>
+            </tr>
+            `;
+        });
+
+        createSummary(currentResult);
+    } catch (err) {
+        console.error("조회 예외:", err);
+        showToast("조회 중 오류가 발생했습니다.", true);
     }
-
-    currentResult = data || [];
-    const tbody = document.getElementById("resultBody");
-    tbody.innerHTML = "";
-
-    currentResult.forEach(item => {
-        tbody.innerHTML += `
-        <tr>
-            <td>${item.meal_date}</td>
-            <td>${item.home_store}</td>
-            <td>${item.employee_name}</td>
-            <td>${item.meal_store}</td>
-            <td>${item.menu_name || '-'}</td>
-            <td>${Number(item.amount).toLocaleString()}원</td>
-            <td>
-                <button class="btn-edit" onclick="openEditModal(${item.id})">수정</button>
-                <button class="btn-delete" onclick="openDeleteModal(${item.id})">삭제</button>
-            </td>
-        </tr>
-        `;
-    });
-
-    createSummary(currentResult);
 }
 
+/**
+ * 수정 모달 열기
+ */
 function openEditModal(id) {
     const item = currentResult.find(x => x.id === id);
     if (!item) return;
@@ -643,7 +716,9 @@ function closeEditModal() {
     document.getElementById("editModal").style.display = "none";
 }
 
-// Supabase DB 수정
+/**
+ * Supabase DB 데이터 수정 제출
+ */
 async function submitEdit() {
     const password = document.getElementById("editPassword").value;
     if (password !== ADMIN_PW) {
@@ -664,28 +739,35 @@ async function submitEdit() {
         return;
     }
     
-    const { error } = await _supabase
-        .from('meals')
-        .update({
-            meal_date: mealDateVal,
-            home_store: homeStoreVal,
-            employee_name: empNameVal,
-            meal_store: mealStoreVal,
-            menu_name: menuNameVal,
-            amount: Number(amountVal)
-        })
-        .eq('id', id);
+    try {
+        const { error } = await _supabase
+            .from('meals')
+            .update({
+                meal_date: mealDateVal,
+                home_store: homeStoreVal,
+                employee_name: empNameVal,
+                meal_store: mealStoreVal,
+                menu_name: menuNameVal,
+                amount: Number(amountVal)
+            })
+            .eq('id', id);
 
-    if(error){
-        showToast("수정 실패: " + error.message, true);
-        return;
+        if(error){
+            showToast("수정 실패: " + error.message, true);
+            return;
+        }
+
+        showToast("식대 정보가 성공적으로 수정되었습니다.");
+        closeEditModal();
+        searchData();
+    } catch (err) {
+        showToast("수정 중 오류가 발생했습니다: " + err.message, true);
     }
-
-    showToast("식대 정보가 성공적으로 수정되었습니다.");
-    closeEditModal();
-    searchData();
 }
 
+/**
+ * 삭제 확인 모달 열기
+ */
 function openDeleteModal(id) {
     document.getElementById("deleteId").value = id;
     document.getElementById("deletePassword").value = '';
@@ -696,7 +778,9 @@ function closeDeleteModal() {
     document.getElementById("deleteModal").style.display = "none";
 }
 
-// Supabase DB 삭제
+/**
+ * Supabase DB 데이터 삭제 제출
+ */
 async function submitDelete(){
     const password = document.getElementById("deletePassword").value;
 
@@ -707,21 +791,28 @@ async function submitDelete(){
 
     const id = Number(document.getElementById("deleteId").value);
 
-    const { error } = await _supabase
-        .from('meals')
-        .delete()
-        .eq('id', id);
+    try {
+        const { error } = await _supabase
+            .from('meals')
+            .delete()
+            .eq('id', id);
 
-    if(error){
-        showToast("삭제 실패: " + error.message, true);
-        return;
+        if(error){
+            showToast("삭제 실패: " + error.message, true);
+            return;
+        }
+
+        showToast("삭제가 완료되었습니다.");
+        closeDeleteModal();
+        searchData();
+    } catch (err) {
+        showToast("삭제 중 오류가 발생했습니다: " + err.message, true);
     }
-
-    showToast("삭제가 완료되었습니다.");
-    closeDeleteModal();
-    searchData();
 }
 
+/**
+ * 직원별 / 식사매장별 사용금액 요약 집계
+ */
 function createSummary(data){
     const empTotal = {};
     const mealTotal = {};
@@ -741,18 +832,19 @@ function createSummary(data){
         mealHtml += `<div class="summary-item"><span>${key}</span> <b>${mealTotal[key].toLocaleString()}원</b></div>`;
     }
 
-    employeeSummary.innerHTML = empHtml || "조회결과 없음";
-    mealStoreSummary.innerHTML = mealHtml || "조회결과 없음";
+    document.getElementById("employeeSummary").innerHTML = empHtml || "조회결과 없음";
+    document.getElementById("mealStoreSummary").innerHTML = mealHtml || "조회결과 없음";
 }
 
-// 다중 시트 엑셀 다운로드 함수
+/**
+ * 다중 시트 엑셀 다운로드 함수
+ */
 function downloadExcel(){
     if(currentResult.length === 0){
         showToast("조회된 데이터가 없습니다.", true);
         return;
     }
 
-    // 요약 데이터 계산
     const empTotal = {};
     const mealTotal = {};
 
@@ -786,7 +878,6 @@ function downloadExcel(){
         ]);
     });
 
-    // XLSX 워크북 생성 및 시트 추가
     const wb = XLSX.utils.book_new();
 
     const wsEmp = XLSX.utils.aoa_to_sheet(empData);
@@ -797,7 +888,6 @@ function downloadExcel(){
     XLSX.utils.book_append_sheet(wb, wsMeal, "식사매장별 Summary");
     XLSX.utils.book_append_sheet(wb, wsDetail, "식대 내역");
 
-    // 엑셀 파일 저장 (.xlsx)
     const fileName = `식대관리_${new Date().toISOString().slice(0, 10)}.xlsx`;
     XLSX.writeFile(wb, fileName);
 }
@@ -807,3 +897,4 @@ initialize();
 
 </body>
 </html>
+```
